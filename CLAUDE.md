@@ -50,7 +50,7 @@ Run in order with `uv run python pipeline/NN_*.py`; tests with `uv run pytest`.
 | 10 | Per-window names: Toponymy over stage 09's clusters as a pre-fitted clusterer, Claude via `pipeline/namer.py` (cache `data/raw/llm_cache.sqlite`; one JSON per window in `data/raw/window_names/`, names keyed by their cluster's members, so reruns resume and relinking keeps them) | `data/window_names_role_nogender.parquet` (window, layer, track, size, name) |
 | 11 | One name per track from its path of per-window names (Claude, structured self-checking reply), then renaming tracks of a layer that share a name in some window | `data/track_names_role_nogender.parquet` (layer, track, name, windows, gender shares, path, the reply's earliest / latest / candidate) |
 | 11b | Short name (≤ 3 words, ≤ 18 characters) per coarse track, for the timeline chart's ribbons (Claude, same model and cache) | `data/track_short_names_role_nogender.parquet` (layer, track, short_name) |
-| 12 | Frontend export: windows normalized, positions quantized, label centroids and sizes, ribbon order, colours, drift-cut predecessors, hovercard text | `docs/data/{core.json, points.bin, details.json}` (committed: Pages serves them) |
+| 12 | Frontend export: windows normalized, positions quantized, where each person fades in from and out to, label centroids and sizes, ribbon order, colours, drift-cut predecessors, hovercard text | `docs/data/{core.json, points.bin, details.json}` (committed: Pages serves them) |
 | 13 | Link card: headless system Chrome screenshots the page (`uv run --extra publish`) | `docs/social-preview.png` |
 
 Stage 02 run 2026-11-08: 160 min for 12 dumps with 2 workers; 4.60–4.82M
@@ -196,6 +196,11 @@ gzipped**, plus deck.gl 9.1.15 from unpkg (1.60 MB, 0.44 MB gzipped), the
 Google fonts and thumbnails fetched on hover. Log: `logs/12_export_frontend.log`.
 Rerun 2026-11-11 with the wiggle term (5 s): only `coarse.order` changed
 (flow cost 3,403 → 3,855, wiggle 0.115 → 0.077; 7 drift-cut hand-overs).
+Rerun 2026-12-06 with the fade positions (5 s; decision "Fading in motion"):
+53,333 borrowed moves, median 0.099 window radii (p90 0.229, p99 0.489, max
+1.02), none clipped; points.bin 0.69 → 0.94 MB (0.60 → 0.85 gzipped), its
+first 687,870 bytes unchanged, core.json unchanged but for the build date;
+total 13.72 MB raw, 5.15 MB gzipped.
 Serve `docs/` (it fetches its data files, so no `file://`):
 `python3 -m http.server 8771 --bind 127.0.0.1 --directory docs`.
 
@@ -534,7 +539,9 @@ Planned next: see "Frontend, what's left".
     assume one fixed point set, so only the title panel would have survived.
   - **Slider**: s over the 32 windows, continuous while dragging -- a person
     in windows w and w + 1 glides between their two positions, one in only one
-    fades in or out in place; labels the same with their track's centroid --
+    fades in or out while moving with the people around them (since
+    2026-12-06, see "Fading in motion"; in place before); labels glide with
+    their track's centroid, or fade in place --
     and it eases (420 ms) to the nearest window on release, since only windows
     are real layouts and clusters. Arrow keys step a window, play runs at 0.75
     windows/s, pausing settles. Opens on window 16 (born 1831-1924).
@@ -841,6 +848,69 @@ Planned next: see "Frontend, what's left".
   at any track change. Stage 09's tree records `cut_from`; stage 12 exports
   it as `tracks.from`.
 
+- **2026-12-06 — Fading in motion: a fading dot borrows its neighbours' move
+  (stage 12).** Steven noticed that dots fading in or out stood still while
+  everything around them moved. Mid-step they are 33% of the dots on screen
+  (per step ~860 leave and ~860 enter against ~3,440 in both), and people in
+  both windows move a median 0.093 per step (units here: stage 12's, window
+  RMS radius 1; stage 08's 0.058 divides by a different radius). AlignedUMAP
+  gives a person no position in a window they are not in, so one is made:
+  their own position in their first (last) window plus the mean move, into
+  the window before (after), of the 10 people nearest them there who are in
+  both (`config.FADE_NEIGHBOURS`, `fade_positions` in stage 12). Drawn only
+  in transit: opacity is zero at the made-up end, and a settled window shows
+  none of it. `scoping/fade_motion.py` → `scoping/results/fade_motion.txt`;
+  `scoping/window_width.py` → `scoping/results/window_width.txt`.
+  - **Neighbours predict a move.** Leave-one-out on the people in both
+    windows: error median 0.018 against a move of 0.093 (p90 0.065 vs 0.186),
+    70% of the squared motion, closer than standing still for 91%. With a
+    window's whole edge bin withheld (the fader's situation, answer known):
+    0.025 (p90 0.090) against 0.093 (0.193).
+  - **No shrinking.** Proposed first: shrink the move where neighbours are far
+    or disagree (13% of faders; worst in step 0 → 1). Distance weights
+    exp(-(r/h)²) and a prior weight on "no move" changed the error by under
+    3% either way on both test beds, so the rule is the plain mean; the mean
+    of disagreeing moves is small already.
+  - **UMAP's own out-of-sample placement, rejected.** AlignedUMAP 0.5.12 has
+    `fit` and `update` (adds a window), no `transform`. UMAP.transform copied
+    by hand (15 embedding neighbours in the target window, weighted-mean
+    init, 100 epochs with the window fixed) is as good at the median (0.032
+    vs 0.025) and much worse in the tail (p90 0.174 vs 0.090, p99 1.13 vs
+    0.37; borrowing closer for 60%); 5.3% of real faders would travel over
+    half a radius while fading and 1.6% over a whole one. Started from the
+    borrowed spot: 0.032 / 0.156 / 0.72, no better.
+  - **Real positions need a fit one bin wider than the window shows, on each
+    side**; both ways parked. *3 of 5* (Steven's idea: keep the fits, show the
+    middle 3 bins): no new layout, but ~2,580 people per window instead of
+    ~4,300, a third of them turning over per step, and 40% of each fit hidden
+    at rest -- in windows 0-14, where a centuries-wide bin is largely its own
+    regions (edge-bin people get 50-81% of their 15 nearest neighbours from
+    their own bin, chance 20%; 22-28% from window 20 on), 62% of the hidden
+    sit among mostly hidden people and 16% of the map area in use would be
+    empty (27% in window 1; 3% in windows 15-31). Stage 09's labels were
+    found on 5 bins: 43-45% would have fewer people shown than their layer's
+    minimum size, 3-8% in the early windows under a fifth of their members.
+    Windows would be sharper (window 16: born 1866-1914, not 1831-1924).
+    *7 bins* (refit, keep showing 5): a scratch fit (7.8 min, 190,907 points,
+    kept in `data/scoping/fit7_windows.npz`) leaves the shown people's 15-NN
+    fidelity alone (0.403 → 0.400) and moves them less (median 0.093 → 0.081,
+    p99 0.376 → 0.299), but re-derives every region and name, and 11% of the
+    map area in use in windows 0-14 would be empty at rest (17.5% in window
+    2; 1.4% later). Its faders have a fitted move (median 0.088); the
+    borrowed one misses it by a median 0.020 (p90 0.078) and is closer than
+    standing still for 90% -- so borrowing shows nearly what a refit would.
+    **Reconsider 7-bin windows at the next rerun that needs a new layout**
+    (the parked birth-year one).
+  - **Page**: the positions follow the tracks in points.bin (enter x, y,
+    leave x, y per person, uint16, from the next even offset), so a cached
+    older script still reads the rest, and the new script lets everyone fade
+    in place if a cached older file lacks them. `__ptt.fadeMove(false)` in the
+    console puts fading people back in place, to compare. Checked in the
+    pane: at s = 16.5, 1,729 dots (850 leaving + 879 entering) are drawn
+    somewhere else than before, none at a settled window. **Not yet judged by
+    eye** (Steven's call), and labels of tracks in only one window still fade
+    in place.
+
 ## Proposed, not yet settled
 
 - **Label tracks, what's left** (see the 2026-11-08 decision). Merge
@@ -912,7 +982,16 @@ Planned next: see "Frontend, what's left".
   whole map (clusters, tracks, names, colours, ribbon order) for up to
   ~$19 of Claude (stage 10 $17.33, 11 $1.65, 11b $0.10 last time, less any
   identical prompts) and ~1.5 h, then a review by eye. Bundle it with the next
-  change that needs a new layout anyway.
+  change that needs a new layout anyway -- and decide then whether windows
+  are fit on 7 bins (decision 2026-12-06, "Fading in motion").
+
+- **Stage 08's logged 15-NN fidelity drops the nearest neighbour** (found
+  2026-12-06): scikit-learn's `kneighbors()` without a query already leaves
+  each point out, and `knn_fidelity` / `knn_2d` then slice off one more, so
+  the 0.357 (and the benchmark's 0.288 / 0.304, computed the same way in
+  `scoping/bench_aligned_umap.py`) compare neighbours 2-16. With the true 15 nearest the live layout scores
+  0.405 on the same windows (`scoping/window_width.py`). Runs measured the
+  same way still compare; not changed, so the logged numbers stay comparable.
 
 - **English stubs vs rich native articles** (medieval Chinese / Japanese /
   Islamic-world figures): translate the richer article instead? First
@@ -1020,7 +1099,9 @@ Planned next: see "Frontend, what's left".
   `renderNow()`, which draws without waiting for a frame) for checking states
   from the console. Hidden, it also runs no ResizeObserver (a viewport
   resize redraws nothing) and deck.gl's `pickObject` finds nothing; reload
-  after resizing.
+  after resizing. Some loads in the pane log "deck.gl: assertion failed"
+  (2026-12-06: new tabs and some reloads, the committed page too; the page
+  then works; cause not looked into).
 - **Touch in the pane** (2026-11-11): the mobile preset reports touch, but
   clicks arrive as mouse events. Synthetic `PointerEvent`s with
   `pointerType: "touch"` on deck.gl's canvas reach `onClick` with

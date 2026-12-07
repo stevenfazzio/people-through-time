@@ -5,9 +5,10 @@
      details.json            hovercard text, fetched after the first paint
 
    The slider value s runs over the 32 precomputed windows (0..31). Between windows w and w+1 (t = s - w),
-   a person in both glides between their two positions; one in only one of them fades in or out where they
-   stand. Labels do the same with their track's centroid. Releasing the slider eases s to the nearest window,
-   the only states that are real layouts. The slider is drawn as a ThemeRiver of the coarse tracks: the band
+   a person in both glides between their two positions; one in only one of them fades in or out while moving
+   with the people around them, to or from a position stage 12 borrowed from their neighbours' moves (the
+   layout has none for them there). Labels glide with their track's centroid, or fade in place. Releasing the
+   slider eases s to the nearest window, the only states that are real layouts. The slider is drawn as a ThemeRiver of the coarse tracks: the band
    covers the 5 birth-year bins of the window on the map. */
 (function () {
   "use strict";
@@ -111,10 +112,11 @@
     zoom0: 0,
     userMoved: false, // the reader panned, zoomed or flew somewhere: a resize no longer refits the view
     lastTouch: -1e9, // performance.now() of the last touch on the map
+    fadeMove: true, // people fade in and out while moving with their neighbours (false: in place)
     renderQueued: false,
   };
   let core, D = null; // D = details, once loaded
-  let NP, NW, N, X, Y, PT, W0, NWIN, OFF, RAD, members, labelsByWindow, coarseRgb, coarseOf, trackText;
+  let NP, NW, N, X, Y, PT, W0, NWIN, OFF, RAD, FADE, members, labelsByWindow, coarseRgb, coarseOf, trackText;
   let deckgl, frame = { n: 0 };
   let nameIndex, descIndex = null;
 
@@ -136,9 +138,11 @@
     initCard();
     setS(16); // opens on people born 1831-1924: busy, and full of familiar names
     $("loading").hidden = true;
-    // For debugging from the console; renderNow() draws without waiting for an animation frame.
+    // For debugging from the console; renderNow() draws without waiting for an animation frame, and
+    // fadeMove(false) puts fading people back in place, to compare.
     window.__ptt = { S, deck: () => deckgl, core: () => core, setS, goTo: (p) => goTo(p),
-      renderNow: () => { render(); for (let i = 0; i < 3; i++) deckgl.redraw("debug"); } };
+      renderNow: () => { render(); for (let i = 0; i < 3; i++) deckgl.redraw("debug"); },
+      fadeMove: (on) => { S.fadeMove = !!on; queueRender(); } };
     fetch(DATA + "details.json").then((r) => r.json()).then((d) => {
       D = d;
       descIndex = D.desc.map(normText);
@@ -169,6 +173,18 @@
       OFF[p] = acc;
       acc += NWIN[p];
       for (let k = 0; k < NWIN[p]; k++) counts[W0[p] + k]++;
+    }
+    // After the tracks, from the next even offset: where each person fades in from and out to (enter x, y,
+    // leave x, y). A cached points.bin from before these were added leaves everyone fading in place.
+    FADE = new Float32Array(4 * NP);
+    const fadeAt = 5 * N + (N & 1);
+    const fq = buf.byteLength >= fadeAt + 8 * NP ? new Uint16Array(buf, fadeAt, 4 * NP) : null;
+    for (let p = 0; p < NP; p++) {
+      const a = OFF[p], b = a + NWIN[p] - 1;
+      FADE[4 * p] = fq ? xlo + (fq[4 * p] / 65535) * (xhi - xlo) : X[a];
+      FADE[4 * p + 1] = fq ? ylo + (fq[4 * p + 1] / 65535) * (yhi - ylo) : Y[a];
+      FADE[4 * p + 2] = fq ? xlo + (fq[4 * p + 2] / 65535) * (xhi - xlo) : X[b];
+      FADE[4 * p + 3] = fq ? ylo + (fq[4 * p + 3] / 65535) * (yhi - ylo) : Y[b];
     }
     members = Array.from(counts, (n) => new Int32Array(n));
     const fill = new Int32Array(NW);
@@ -381,9 +397,9 @@
     if (!inA && !inB) return null;
     const a = OFF[p] + (w - W0[p]), b = a + 1;
     if (inA && inB) return { x: X[a] + (X[b] - X[a]) * t, y: Y[a] + (Y[b] - Y[a]) * t, alpha: 1, track: t < 0.5 ? PT[a] : PT[b] };
-    if (inA) return { x: X[a], y: Y[a], alpha: 1 - t, track: PT[a] };
-    const b0 = OFF[p]; // w + 1 is the person's first window
-    return { x: X[b0], y: Y[b0], alpha: t, track: PT[b0] };
+    // In only one of the two: at their own position there, moving to (from) their fade position as they go.
+    const i = inA ? a : OFF[p], f = 4 * p + (inA ? 2 : 0), u = S.fadeMove ? (inA ? t : 1 - t) : 0;
+    return { x: X[i] + (FADE[f] - X[i]) * u, y: Y[i] + (FADE[f + 1] - Y[i]) * u, alpha: inA ? 1 - t : t, track: PT[i] };
   }
 
   let buf = null;
@@ -413,8 +429,11 @@
         rgb = PT[a] === PT[b] ? coarseRgb[PT[a]] : mix(coarseRgb[PT[a]], coarseRgb[PT[b]], t);
         track = t < 0.5 ? PT[a] : PT[b];
       } else {
-        const a = inA ? OFF[p] + (w - W0[p]) : OFF[p];
-        x = X[a]; y = Y[a]; alpha = inA ? 1 - t : t; rgb = coarseRgb[PT[a]]; track = PT[a];
+        // Leaving after w, or entering at w + 1: they fade while moving with the people around them.
+        const a = inA ? OFF[p] + (w - W0[p]) : OFF[p], f = 4 * p + (inA ? 2 : 0);
+        const u = S.fadeMove ? (inA ? t : 1 - t) : 0;
+        x = X[a] + (FADE[f] - X[a]) * u; y = Y[a] + (FADE[f + 1] - Y[a]) * u;
+        alpha = inA ? 1 - t : t; rgb = coarseRgb[PT[a]]; track = PT[a];
       }
       if (alpha < 0.01) continue;
       if (hl >= 0 && track !== hl) alpha *= DIM;

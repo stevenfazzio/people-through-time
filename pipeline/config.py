@@ -340,6 +340,11 @@ FRONTEND_DATA_DIR = FRONTEND_DIR / "data"
 # Each window is centred and scaled to RMS radius 1 before export: AlignedUMAP's windows breathe (RMS radius
 # 6.7 -> 3.95 -> 5.9 across the slider), which at the rim swamps the real motion (median 0.058 radii).
 NORMALIZE_WINDOWS = True
+# A person fades in (out) while moving with the people around them (2026-12-06): for the window before their
+# first (after their last), where they have no position, stage 12 exports their own position plus the mean move
+# into that window of their FADE_NEIGHBOURS nearest on-screen neighbours who are in both. Distance weights and
+# shrinking towards no move changed nothing (scoping/results/fade_motion.txt).
+FADE_NEIGHBOURS = 10
 EXCERPT_MAX_CHARS = 280  # whole sentences of the lead's first paragraph, parentheticals dropped
 MARKER_RADIUS_PX = (1.4, 5.5)  # by log(score), smallest to largest
 # Coarse tracks get colours no track alive within this many windows of them has (interval colouring): a

@@ -3,14 +3,20 @@
 Decided 2026-11-09 (CLAUDE.md, "Frontend"): a custom deck.gl page, not datamapplot (0.7.3 can only animate
 colours, and its search and hover are bound to one fixed point set). A slider over the 32 windows moves the
 map continuously -- people in both neighbouring windows glide between their two positions, the others fade in
-or out where they stand -- and settles on a window when released. The slider is itself a chart: a ThemeRiver
-of the coarse tracks, each ribbon as thick as the track's people in each window, named inside where it fits.
+or out while moving with the people around them -- and settles on a window when released. The slider is itself
+a chart: a ThemeRiver of the coarse tracks, each ribbon as thick as the track's people in each window, named
+inside where it fits.
 
 Written to config.FRONTEND_DATA_DIR:
 - points.bin: for every (person, window), person by person in rank order and each person's windows in order:
   x, y as uint16 (2N values), then the coarse track as uint8 (N values; 255 = none). With
   NORMALIZE_WINDOWS each window is first centred and scaled to RMS radius 1 (a similarity transform per
   window: nobody's place in their window changes, but the layout's breathing between windows goes away).
+  Then, from the next even offset, per person where they fade in from and out to (enter x, y, leave x, y as
+  uint16, same bounds): their position in their first (last) window plus the mean move, into the window before
+  (after), of the config.FADE_NEIGHBOURS people nearest them who are in both -- AlignedUMAP gives a person no
+  position in a window they are not in (decided 2026-12-06, CLAUDE.md "Fading in motion"). Appended, so a
+  cached older page still reads the rest.
 - core.json, loaded with it: per person name, birth year and its label, bin, first window and window count
   (a person in bin b is in windows b-4..b, clipped), marker radius; per window its people's birth-year range;
   every track's name (and short name for the coarse layer), lifetime, colour and the track it took over from
@@ -38,6 +44,7 @@ from urllib.parse import quote
 import glasbey
 import numpy as np
 import pandas as pd
+from sklearn.neighbors import NearestNeighbors
 
 import config
 from util import log, write_bytes_atomic
@@ -200,6 +207,37 @@ def person_windows(lay: pd.DataFrame, qids: pd.Series) -> tuple[np.ndarray, np.n
     if not (g["max"] - g["min"] + 1 == g["count"]).all():
         raise SystemExit("a person's windows are not consecutive")
     return g["min"].to_numpy("uint8"), g["count"].to_numpy("uint8")
+
+
+def fade_positions(
+    xy: np.ndarray, w0: np.ndarray, nw: np.ndarray, n_windows: int, k: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Where each person fades in from and out to: their own place plus the move of the people around them.
+
+    xy holds every (person, window) position, person by person, each person's windows in order. In the window
+    before their first (after their last) a person has no position, so they get one: their own in the window
+    they are in, plus the mean move into the other window of the k people nearest them there who are in both.
+    Returns (enter, leave), one row per person; a person keeps their own position at the slider's ends and
+    where two windows share nobody.
+    """
+    w0, nw = w0.astype(np.int64), nw.astype(np.int64)
+    off = np.cumsum(nw) - nw
+    last = w0 + nw - 1
+    enter, leave = xy[off].astype(float), xy[off + nw - 1].astype(float)
+    for a in range(n_windows - 1):
+        both = np.flatnonzero((w0 <= a) & (last > a))
+        if not len(both):
+            continue
+        here, there = xy[off[both] + a - w0[both]], xy[off[both] + a + 1 - w0[both]]
+        nn = NearestNeighbors(n_neighbors=min(k, len(both)))
+        for who, src, move, out in (
+            (np.flatnonzero(last == a), here, there - here, leave),
+            (np.flatnonzero(w0 == a + 1), there, here - there, enter),
+        ):
+            if len(who):
+                near = nn.fit(src).kneighbors(out[who], return_distance=False)
+                out[who] += move[near].mean(axis=1)
+    return enter, leave
 
 
 # --- colour and order -----------------------------------------------------------------------------------------
@@ -463,6 +501,16 @@ def main() -> None:
     if ctrack.max() >= NO_TRACK:
         raise SystemExit("more coarse tracks than a uint8 holds")
     err = np.abs(dequantize(qxy[0::2], xlo, xhi) - lay["x"].to_numpy()).max()
+    # Where people fade in from and out to. Clipped to the real positions' bounds, so those quantize as before;
+    # a clipped end is only ever drawn at zero opacity.
+    xy = lay[["x", "y"]].to_numpy()
+    enter, leave = fade_positions(xy, w0, nw, config.N_WINDOWS, config.FADE_NEIGHBOURS)
+    first = np.cumsum(nw.astype(np.int64)) - nw
+    fade = np.hstack([enter, leave])
+    fade_move = np.hypot(*np.vstack([enter - xy[first], leave - xy[first + nw - 1]]).T)
+    lo4, hi4 = np.array([xlo, ylo, xlo, ylo]), np.array([xhi, yhi, xhi, yhi])
+    fade_clipped = int(((fade < lo4) | (fade > hi4)).any(axis=1).sum())
+    qfade = np.round((np.clip(fade, lo4, hi4) - lo4) / (hi4 - lo4) * 65535).astype("<u2")
 
     core = {
         "version": 1,
@@ -526,13 +574,18 @@ def main() -> None:
     }
 
     out = config.FRONTEND_DATA_DIR
-    write_bytes_atomic(qxy.tobytes() + ptrack.tobytes(), out / "points.bin")
+    pad_even = b"\0" * (len(ptrack) % 2)  # the uint16 fade positions must start on an even offset
+    write_bytes_atomic(qxy.tobytes() + ptrack.tobytes() + pad_even + qfade.tobytes(), out / "points.bin")
     write_bytes_atomic(json.dumps(core, ensure_ascii=False, separators=(",", ":")).encode(), out / "core.json")
     write_bytes_atomic(json.dumps(details, ensure_ascii=False, separators=(",", ":")).encode(), out / "details.json")
 
     log(f"{n_colors} colours for {len(coarse)} coarse tracks ({config.COLOR_BUFFER_WINDOWS}-window buffer): "
         f"{' '.join(colors)}")  # fmt: skip
     log(f"quantization error at most {err:.5f} (layout span {xhi - xlo:.2f})")
+    moved = fade_move[fade_move > 0]
+    log(f"fade positions: {len(moved):,} borrowed moves from {config.FADE_NEIGHBOURS} neighbours, median "
+        f"{np.median(moved):.3f}, p90 {np.quantile(moved, 0.9):.3f}, p99 {np.quantile(moved, 0.99):.3f}, max "
+        f"{moved.max():.2f} window radii; {fade_clipped} clipped to the layout's bounds")  # fmt: skip
     ex = pd.Series(details["excerpt"]).str.len()
     log(f"excerpts: median {ex.median():.0f} chars, {(ex == 0).sum()} empty, "
         f"{pd.Series(details['excerpt']).str.endswith('…').sum()} cut mid-sentence; thumbnails "

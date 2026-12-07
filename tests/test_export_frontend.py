@@ -102,6 +102,34 @@ def test_quantize_round_trip():
     assert np.abs(ex.dequantize(q, -2.6, 3.2) - v).max() < 5.8 / 65535
 
 
+def test_fade_positions_borrow_the_neighbours_move():
+    # Windows 0 and 1. Two pairs far apart are in both: one moves +1 in x, the other -2 in y. Person 4 leaves
+    # after window 0 beside the first pair; person 5 enters in window 1 beside the second.
+    xy = np.array([
+        [0, 0], [1, 0],
+        [0, 1], [1, 1],
+        [10, 0], [10, -2],
+        [10, 1], [10, -1],
+        [0.2, 0.5],
+        [10.2, -1.5],
+    ], dtype="float32")  # fmt: skip
+    w0, nw = np.array([0, 0, 0, 0, 0, 1], "uint8"), np.array([2, 2, 2, 2, 1, 1], "uint8")
+    enter, leave = ex.fade_positions(xy, w0, nw, n_windows=2, k=2)
+    assert np.allclose(leave[4], [1.2, 0.5])  # goes with the first pair
+    assert np.allclose(enter[5], [10.2, 0.5])  # came from where the second pair was
+    # At the slider's ends there is no window to borrow a move into: own position.
+    assert np.allclose(enter[:5], xy[[0, 2, 4, 6, 8]]) and np.allclose(leave[[0, 1, 2, 3, 5]], xy[[1, 3, 5, 7, 9]])
+    # More neighbours asked for than people in both windows: all four, so the mean of the two moves.
+    _, leave = ex.fade_positions(xy, w0, nw, n_windows=2, k=10)
+    assert np.allclose(leave[4], [0.7, -0.5])
+
+
+def test_fade_positions_without_shared_people_stay_put():
+    xy = np.array([[0, 0], [5, 5]], dtype="float32")
+    enter, leave = ex.fade_positions(xy, np.array([0, 1]), np.array([1, 1]), n_windows=2, k=3)
+    assert np.allclose(enter, xy) and np.allclose(leave, xy)
+
+
 def test_person_windows_requires_consecutive_windows():
     lay = pd.DataFrame({"qid": ["A", "A", "B", "B", "B"], "window": [3, 4, 0, 1, 2]})
     w0, nw = ex.person_windows(lay, pd.Series(["B", "A"]))

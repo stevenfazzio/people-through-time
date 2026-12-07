@@ -1,0 +1,70 @@
+WHO FADES, per step w -> w + 1 (median move of the people in both; leave-one-out error, k = 10)
+  w  both  leave  enter  move  error
+  0  3501    803    857  0.149  0.011
+  1  3439    919    862  0.088  0.012
+  2  3446    855    863  0.090  0.012
+  3  3463    846    857  0.109  0.012
+  4  3439    881    867  0.034  0.012
+  5  3449    857    855  0.117  0.013
+  6  3442    862    857  0.109  0.013
+  7  3436    863    867  0.110  0.014
+  8  3446    857    863  0.078  0.016
+  9  3442    867    856  0.102  0.017
+ 10  3443    855    863  0.106  0.019
+ 11  3449    857    850  0.110  0.021
+ 12  3432    867    844  0.128  0.024
+ 13  3413    863    891  0.080  0.026
+ 14  3448    856    821  0.088  0.026
+ 15  3406    863    806  0.114  0.025
+ 16  3362    850    879  0.161  0.024
+ 17  3397    844    912  0.175  0.023
+ 18  3418    891    887  0.165  0.024
+ 19  3484    821    860  0.129  0.023
+ 20  3538    806    806  0.090  0.023
+ 21  3465    879    736  0.073  0.023
+ 22  3289    912   1002  0.075  0.023
+ 23  3404    887    740  0.062  0.022
+ 24  3284    860    882  0.064  0.023
+ 25  3360    806    950  0.054  0.021
+ 26  3574    736    801  0.063  0.019
+ 27  3373   1002    927  0.057  0.020
+ 28  3560    740    863  0.048  0.020
+ 29  3541    882    840  0.054  0.018
+ 30  3431    950    932  0.092  0.018
+people fading as a share of the dots on screen mid-step: 0.334
+
+NEIGHBOURS: people in both windows, their move predicted from the k nearest others (p50 p75 p90 p99)
+  move (error of standing still)  0.093  0.138  0.186  0.376
+  error, k = 5                    0.017  0.034  0.063  0.265   1 - SSres/SStot 0.708   closer than standing still 0.912
+  error, k = 10                   0.018  0.035  0.065  0.259   1 - SSres/SStot 0.702   closer than standing still 0.912
+  error, k = 20                   0.021  0.039  0.069  0.275   1 - SSres/SStot 0.674   closer than standing still 0.906
+
+HELD-OUT EDGE BIN: error against where AlignedUMAP really put them (p50 p75 p90 p99)
+  n = 51,598
+  stand still                          0.093  0.141  0.193  0.412
+  borrow 10 neighbours' mean move      0.025  0.049  0.090  0.370
+  UMAP, init only                      0.073  0.161  0.324  0.858
+  UMAP, 100 epochs                     0.032  0.070  0.174  1.125
+  UMAP epochs from the borrowed spot   0.032  0.067  0.156  0.721
+  UMAP closer than borrow 0.395; closer than standing still: UMAP 0.756, borrow 0.876
+  rules (k, h, w0): p50 p75 p90 p99, rmse, share worse than standing still
+    10   inf    0   0.025  0.049  0.090  0.370   0.0931   0.124
+     5   inf    0   0.023  0.045  0.087  0.371   0.0923   0.124
+    20   inf    0   0.029  0.053  0.095  0.380   0.0959   0.131
+    10  0.05    0   0.023  0.043  0.082  0.398   0.0935   0.116
+    10   0.1    0   0.024  0.046  0.085  0.375   0.0912   0.120
+    10   0.2    0   0.025  0.048  0.088  0.369   0.0924   0.122
+    10   inf    1   0.027  0.050  0.090  0.364   0.0933   0.114
+    10   0.1    1   0.027  0.050  0.090  0.354   0.0916   0.105
+    10   0.2    1   0.027  0.049  0.090  0.353   0.0924   0.111
+    10   0.1  0.5   0.025  0.047  0.087  0.355   0.0909   0.111
+    10   0.1    2   0.032  0.055  0.096  0.354   0.0940   0.096
+    20   0.1    1   0.028  0.051  0.089  0.358   0.0923   0.108
+  rmse of standing still 0.1440
+
+REAL FADERS, placed in the window they are not in: how far they travel (p50 p75 p90 p99)
+  n = 53,333
+  borrowed move                        0.099  0.157  0.229  0.489
+  UMAP placement                       0.125  0.206  0.343  1.167
+  UMAP placement vs the borrowed spot  0.038  0.086  0.207  1.098
+  UMAP travel > 0.5: 0.053   > 1.0: 0.016

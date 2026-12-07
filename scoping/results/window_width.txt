@@ -1,0 +1,99 @@
+LIVE LAYOUT: a window's bins among each other (share of 15 nearest neighbours from a person's own bin)
+position in window (0 oldest .. 4 newest): chance, same bin, share of people with 60%+ from their bin
+     chance   same  clumped
+pos                        
+0     0.199  0.462    0.345
+1     0.200  0.364    0.205
+2     0.200  0.340    0.182
+3     0.200  0.339    0.168
+4     0.200  0.426    0.303
+edge bins by window: 0.81 0.80 0.72 0.72 0.66 0.62 0.62 0.58 0.58 0.58 0.59 0.58 0.56 0.54 0.50 0.42 0.40 0.33 0.33 0.31 0.28 0.23 0.23 0.25 0.23 0.23 0.22 0.23 0.22 0.22 0.26 0.33
+
+3 OF 5: the live fits, showing bins w+1..w+3 (window 0 keeps bin 0, the last window the last bin)
+ w  hidden  nb hidden  clumped  empty
+ 0   0.205      0.064    0.773  0.133
+ 1   0.408      0.128    0.831  0.272
+ 2   0.399      0.185    0.733  0.199
+ 3   0.397      0.172    0.751  0.192
+ 4   0.402      0.207    0.646  0.198
+ 5   0.400      0.247    0.596  0.154
+ 6   0.399      0.231    0.627  0.132
+ 7   0.400      0.252    0.556  0.102
+ 8   0.401      0.251    0.555  0.138
+ 9   0.401      0.260    0.587  0.164
+10   0.398      0.245    0.580  0.138
+11   0.399      0.253    0.587  0.136
+12   0.399      0.256    0.529  0.128
+13   0.399      0.271    0.498  0.144
+14   0.406      0.311    0.457  0.126
+15   0.394      0.328    0.368  0.085
+16   0.393      0.334    0.332  0.077
+17   0.406      0.379    0.197  0.033
+18   0.418      0.402    0.227  0.035
+19   0.397      0.364    0.222  0.035
+20   0.384      0.368    0.163  0.022
+21   0.388      0.379    0.108  0.020
+22   0.392      0.380    0.130  0.025
+23   0.440      0.433    0.169  0.021
+24   0.386      0.383    0.104  0.014
+25   0.405      0.400    0.118  0.010
+26   0.391      0.387    0.118  0.005
+27   0.412      0.403    0.133  0.026
+28   0.388      0.378    0.102  0.011
+29   0.395      0.392    0.083  0.011
+30   0.409      0.401    0.164  0.006
+31   0.184      0.169    0.001  0.000
+  windows 0-14: hidden 0.388, nb hidden 0.222, clumped 0.620, empty 0.157; empty at most 0.272
+  windows 15-31: hidden 0.387, nb hidden 0.369, clumped 0.161, empty 0.026; empty at most 0.085
+people shown per window: median 2582 (all 5 bins: 4304)
+born, 5 bins -> 3 bins: w0 -10546..450 -> -10546..199; w4 200..1139 -> 451..989; w8 990..1569 -> 1140..1499; w12 1500..1865 -> 1570..1830; w16 1831..1924 -> 1866..1914; w20 1915..1948 -> 1925..1944; w24 1945..1964 -> 1949..1961; w28 1962..1981 -> 1965..1976
+stage 09's labels (window x region), layer 0 fine .. 2 coarse: count, median share of members shown,
+  share of labels with under 40% / under 20% shown, share with fewer shown than the layer's minimum size
+  0   1263  0.613  0.104 / 0.043  0.428   windows 0-14: 0.193 / 0.083
+  1    646  0.604  0.085 / 0.023  0.443   windows 0-14: 0.156 / 0.048
+  2    309  0.602  0.058 / 0.016  0.450   windows 0-14: 0.113 / 0.031
+
+7 BINS: scratch fit of bins w-1..w+5, showing w..w+4; fidelity of the shown people, live fit vs this one
+ w  hidden  nb hidden  clumped  empty
+ 0   0.166      0.048    0.768  0.110
+ 1   0.276      0.084    0.784  0.146
+ 2   0.293      0.095    0.770  0.175
+ 3   0.284      0.131    0.616  0.127
+ 4   0.284      0.133    0.632  0.106
+ 5   0.287      0.125    0.647  0.147
+ 6   0.285      0.139    0.589  0.114
+ 7   0.287      0.140    0.587  0.101
+ 8   0.286      0.167    0.538  0.078
+ 9   0.284      0.161    0.543  0.102
+10   0.287      0.168    0.550  0.084
+11   0.284      0.169    0.491  0.082
+12   0.284      0.178    0.417  0.084
+13   0.291      0.183    0.480  0.071
+14   0.281      0.190    0.412  0.070
+15   0.280      0.210    0.338  0.054
+16   0.293      0.236    0.252  0.033
+17   0.294      0.241    0.198  0.041
+18   0.287      0.255    0.148  0.019
+19   0.289      0.264    0.137  0.017
+20   0.272      0.252    0.098  0.010
+21   0.262      0.247    0.065  0.014
+22   0.309      0.299    0.045  0.003
+23   0.278      0.268    0.031  0.004
+24   0.299      0.293    0.041  0.000
+25   0.303      0.297    0.044  0.004
+26   0.272      0.260    0.039  0.004
+27   0.275      0.272    0.023  0.004
+28   0.303      0.291    0.051  0.008
+29   0.263      0.256    0.059  0.000
+30   0.293      0.262    0.219  0.021
+31   0.179      0.162    0.039  0.009
+  windows 0-14: hidden 0.277, nb hidden 0.141, clumped 0.588, empty 0.107; empty at most 0.175
+  windows 15-31: hidden 0.279, nb hidden 0.257, clumped 0.108, empty 0.014; empty at most 0.054
+fidelity: live 0.403, 7 bins 0.400; every 4th window, live 0.405 (stage 08 logs 0.357 for these, see the docstring)
+move per step of the shown people in both windows (p50 p75 p90 p99)
+  live 5-bin fit  0.093  0.138  0.186  0.376
+  7-bin fit       0.081  0.124  0.175  0.299
+the 7-bin fit's faders (n = 53,333), who have a fitted position on both sides
+  their fitted move (error of standing still)             0.088  0.137  0.206  0.411
+  error of stage 12's borrowed move (10 neighbours' mean)   0.020  0.040  0.078  0.330
+  borrowing closer than standing still: 0.902; rmse 0.0863 vs 0.1449
